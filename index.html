@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6fa">
+  <meta name="description" content="Track study time by University of Washington course and quarter.">
+  <title>Husky Timecard</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview">
+      <span class="brand-mark" aria-hidden="true">W</span>
+      <span>Husky Timecard<small>UNIVERSITY OF WASHINGTON</small></span>
+    </a>
+    <div class="quarter-control">
+      <label for="quarter">Academic quarter</label>
+      <select id="quarter"></select>
+      <button class="text-button" id="add-quarter" type="button">＋ Add quarter</button>
+    </div>
+    <nav aria-label="Dashboard">
+      <a href="#overview"><span aria-hidden="true">◫</span> Overview</a>
+      <a href="#courses"><span aria-hidden="true">▤</span> Courses</a>
+      <a href="#sessions"><span aria-hidden="true">◷</span> Session log</a>
+    </nav>
+    <div class="local-note"><span aria-hidden="true"></span> Saved in this browser</div>
+  </aside>
+
+  <main id="overview">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow" id="quarter-heading"></p>
+        <h1>Study dashboard</h1>
+        <p class="subtitle">Track study time across your UW courses.</p>
+      </div>
+      <button class="button button-primary" id="add-course" type="button">＋ Add course</button>
+    </header>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <div class="dashboard-grid">
+      <section class="timer-card" aria-labelledby="timer-heading">
+        <div class="timer-header">
+          <h2 id="timer-heading">Study timer</h2>
+          <span class="timer-status" id="timer-status"><span aria-hidden="true"></span> Ready</span>
+        </div>
+        <div id="timer" class="timer" role="timer">00:00:00</div>
+        <form id="timer-form">
+          <label for="timer-course" id="timer-label">Course</label>
+          <select id="timer-course" required></select>
+          <button type="submit" class="button clock-button" id="clock-button">Clock in</button>
+        </form>
+      </section>
+
+      <section class="week-card panel" aria-labelledby="week-heading">
+        <div class="panel-heading">
+          <div><h2 id="week-heading">This week</h2><p id="week-range"></p></div>
+          <div class="week-total" id="week-total">0m</div>
+        </div>
+        <div id="week-chart" class="week-chart" aria-label="Study time by day"></div>
+      </section>
+    </div>
+
+    <section id="courses" class="courses-section" aria-labelledby="courses-heading">
+      <div class="section-heading">
+        <div><h2 id="courses-heading">Your courses</h2><p id="course-caption"></p></div>
+        <button id="add-time" class="button button-outline" type="button">＋ Add time</button>
+      </div>
+      <div class="course-grid" id="course-list"></div>
+    </section>
+
+    <section id="sessions" aria-labelledby="sessions-heading">
+      <div class="section-heading">
+        <div><h2 id="sessions-heading">Session log</h2><p id="session-caption"></p></div>
+        <div class="filter"><label for="session-course">Filter by course</label><select id="session-course"></select></div>
+      </div>
+      <div class="panel" id="session-list"></div>
+    </section>
+  </main>
+
+  <dialog id="entry-dialog" aria-labelledby="dialog-title">
+    <form id="entry-form">
+      <div class="dialog-heading"><h2 id="dialog-title"></h2><button class="close-button" aria-label="Close" type="button">×</button></div>
+      <div id="dialog-fields"></div>
+      <p id="dialog-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-outline" id="cancel-entry" type="button">Cancel</button>
+        <button class="button button-primary" id="submit-entry" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="quarter-fields">
+    <label for="season">Quarter</label>
+    <select name="season" id="season" required><option>Autumn</option><option>Winter</option><option>Spring</option><option>Summer</option></select>
+    <label for="year">Year</label>
+    <input id="year" name="year" type="number" min="1900" max="9999" required>
+  </template>
+
+  <template id="course-fields">
+    <label for="code">Course code</label>
+    <input id="code" name="code" placeholder="e.g. CSE 142" maxlength="30" required>
+    <label for="name">Course name <span class="optional">(optional)</span></label>
+    <input id="name" name="name" placeholder="e.g. Computer Programming I" maxlength="80">
+  </template>
+
+  <template id="time-fields">
+    <label for="entry-course">Course</label>
+    <select name="course" id="entry-course" required></select>
+    <label for="date">Study date</label>
+    <input id="date" name="date" type="date" min="1900-01-01" required>
+    <div class="field-row">
+      <div><label for="hours">Hours</label><input id="hours" name="hours" type="number" min="0" max="9999" value="0" required></div>
+      <div><label for="minutes">Minutes</label><input id="minutes" name="minutes" type="number" min="0" max="59" value="30" required></div>
+    </div>
+  </template>
+
+  <template id="delete-fields"><p>Remove this entry from the session log and course totals?</p></template>
+</body>
+</html>
