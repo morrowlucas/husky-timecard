@@ -136,6 +136,36 @@ dialog::backdrop { background: #21183385; }
 .optional { color: var(--muted); font-weight: 400; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-error { margin-top: 10px; }
+.catalog-help, .catalog-status { font-size: 12px; }
+.catalog-help, .catalog-status:not(:empty) { margin-top: 6px; }
+.catalog-results {
+  margin: 9px 0 0;
+  padding: 4px;
+  max-height: min(272px, 32vh);
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.catalog-results li + li { border-top: 1px solid var(--line); }
+.catalog-choice {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: white;
+  color: var(--purple-dark);
+  text-align: left;
+}
+.catalog-choice:hover:not(:disabled) { background: var(--lavender); }
+.catalog-choice strong { font-size: 13px; }
+.catalog-choice span { color: var(--muted); font-size: 12px; }
+.catalog-choice .catalog-title { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.manual-course { margin: 0; padding: 0; border: 0; }
+.course-mode { display: block; margin-top: 11px; }
 
 @media (max-width: 950px) {
   .sidebar { width: 198px; padding-inline: 15px; }

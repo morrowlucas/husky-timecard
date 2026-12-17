@@ -98,10 +98,21 @@
   </template>
 
   <template id="course-fields">
-    <label for="code">Course code</label>
-    <input id="code" name="code" placeholder="e.g. CSE 142" maxlength="30" required>
-    <label for="name">Course name <span class="optional">(optional)</span></label>
-    <input id="name" name="name" placeholder="e.g. Computer Programming I" maxlength="80">
+    <div id="catalog-picker">
+      <label for="catalog-query">Search the UW course catalog</label>
+      <input id="catalog-query" type="search" placeholder="e.g. CSE 121 or Chemistry" autocomplete="off" aria-describedby="catalog-help">
+      <input id="catalog-course" name="catalog-course" type="hidden">
+      <p class="catalog-help" id="catalog-help">Search by course code or title across Seattle, Bothell, and Tacoma.</p>
+      <p class="catalog-status" id="catalog-status" role="status"></p>
+      <ul class="catalog-results" id="catalog-results" hidden></ul>
+    </div>
+    <fieldset class="manual-course" id="manual-course" hidden disabled>
+      <label for="code">Course code</label>
+      <input id="code" name="code" placeholder="e.g. CSE 121" maxlength="30" required>
+      <label for="name">Course name <span class="optional">(optional)</span></label>
+      <input id="name" name="name" placeholder="e.g. Introduction to Computer Programming I" maxlength="80">
+    </fieldset>
+    <button class="text-button course-mode" id="course-mode" type="button">Enter a course manually</button>
   </template>
 
   <template id="time-fields">

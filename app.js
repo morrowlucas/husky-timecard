@@ -13,6 +13,7 @@ const shortDateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day
 const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 let state;
 let dialogAction;
+let catalogRequest;
 
 function currentQuarter(date = new Date()) {
   const month = date.getMonth();
@@ -238,12 +239,165 @@ function formError(message) {
   return false;
 }
 
+function searchWords(value) {
+  return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function courseKey(code) {
+  return searchWords(code).replaceAll(' ', '');
+}
+
+function loadCatalog() {
+  catalogRequest ||= fetch('./catalog.json').then(async response => {
+    if (!response.ok) throw new Error('Catalog request failed');
+    const { campuses, courses } = await response.json();
+    return courses.map(([code, name, campusIndex], index) => {
+      const campus = campuses[campusIndex];
+      const key = courseKey(code);
+      return {
+        code, name, campus, index, key,
+        title: searchWords(name),
+        words: searchWords([code, key, name, campus].join(' '))
+      };
+    });
+  }).catch(error => {
+    catalogRequest = undefined;
+    throw error;
+  });
+  return catalogRequest;
+}
+
+function findCatalogCourses(catalog, query, limit) {
+  const key = courseKey(query);
+  const terms = query.split(' ');
+  const matches = [[], [], [], []];
+  let count = 0;
+  for (const course of catalog) {
+    let rank;
+    if (course.key === key) rank = 0;
+    else if (course.key.startsWith(key)) rank = 1;
+    else if (course.title.startsWith(query)) rank = 2;
+    else if (terms.every(term => course.words.includes(term))) rank = 3;
+    else continue;
+
+    count++;
+    if (matches[rank].length < limit) matches[rank].push(course);
+  }
+  return { count, results: matches.flat().slice(0, limit) };
+}
+
+function setupCoursePicker(quarterId) {
+  const picker = byId('catalog-picker');
+  const input = byId('catalog-query');
+  const choiceInput = byId('catalog-course');
+  const status = byId('catalog-status');
+  const list = byId('catalog-results');
+  const manual = byId('manual-course');
+  const mode = byId('course-mode');
+  const submit = byId('submit-entry');
+  const existing = new Set(state.courses.filter(course => course.quarterId === quarterId)
+    .map(course => courseKey(course.code)));
+  const limit = 8;
+  let catalog;
+  let unavailable = false;
+  submit.disabled = true;
+
+  function showResults() {
+    list.replaceChildren();
+    list.hidden = true;
+    if (unavailable) {
+      status.textContent = 'The catalog could not load. You can enter a course manually.';
+      return;
+    }
+    const query = searchWords(input.value);
+    if (query.length < 2) {
+      status.textContent = '';
+      return;
+    }
+    if (!catalog) {
+      status.textContent = 'Loading the UW catalog…';
+      return;
+    }
+    const { count, results } = findCatalogCourses(catalog, query, limit);
+    if (!count) {
+      status.textContent = 'No matching courses. Try another search or enter a course manually.';
+      return;
+    }
+    status.textContent = count > limit ? 'Showing ' + limit + ' of ' + count + ' matches.'
+      : count === 1 ? '1 match.' : count + ' matches.';
+    list.hidden = false;
+    for (const course of results) {
+      const item = element('li');
+      const choice = element('button', 'catalog-choice');
+      choice.type = 'button';
+      choice.disabled = existing.has(course.key);
+      choice.append(element('strong', null, course.code), element('span', null, course.campus),
+        element('span', 'catalog-title', course.name + (choice.disabled ? ' · Already added' : '')));
+      choice.addEventListener('click', () => {
+        choiceInput.value = course.index;
+        input.value = course.code;
+        list.hidden = true;
+        status.textContent = 'Selected ' + course.code + ' · ' + course.name;
+        submit.disabled = false;
+        submit.focus();
+      });
+      item.append(choice);
+      list.append(item);
+    }
+  }
+
+  input.addEventListener('input', () => {
+    choiceInput.value = '';
+    submit.disabled = true;
+    byId('dialog-error').hidden = true;
+    showResults();
+  });
+  mode.addEventListener('click', () => {
+    const manualMode = manual.hidden;
+    picker.hidden = manualMode;
+    manual.hidden = !manualMode;
+    manual.disabled = !manualMode;
+    submit.disabled = !manualMode && !choiceInput.value;
+    mode.textContent = manualMode ? 'Back to catalog search' : 'Enter a course manually';
+    byId('dialog-error').hidden = true;
+    (manualMode ? byId('code') : input).focus();
+  });
+  loadCatalog().then(courses => {
+    catalog = courses;
+    if (picker.isConnected && !choiceInput.value) showResults();
+  }).catch(() => {
+    unavailable = true;
+    if (picker.isConnected) showResults();
+  });
+
+  return (latest, data) => {
+    const catalogIndex = data.get('catalog-course');
+    const manualEntry = data.has('code');
+    const course = manualEntry ? {
+      code: data.get('code').trim().replace(/\s+/g, ' ').toUpperCase(),
+      name: data.get('name').trim()
+    } : catalogIndex && catalog?.[Number(catalogIndex)];
+    if (!course?.code) return formError(manualEntry ? 'Enter a course code.' : 'Choose a course from the search results.');
+    const key = courseKey(course.code);
+    if (!key) return formError('Enter a course code with letters or numbers.');
+    if (latest.courses.some(item => item.quarterId === quarterId && courseKey(item.code) === key)) {
+      return formError('That course code already exists in this quarter.');
+    }
+    latest.courses.push({ id: crypto.randomUUID(), quarterId, code: course.code, name: course.name });
+    latest.quarterId = quarterId;
+  };
+}
+
 function openDialog(type, entry) {
   const quarterId = state.quarterId;
   const fields = byId('dialog-fields');
   const titles = { quarter: 'Add quarter', course: 'Add course', time: 'Add study time', delete: 'Delete session' };
   byId('dialog-title').textContent = titles[type];
-  byId('submit-entry').textContent = type === 'delete' ? 'Delete session' : 'Save';
+  const submit = byId('submit-entry');
+  submit.textContent = type === 'delete' ? 'Delete session' : type === 'course' ? 'Add course' : 'Save';
+  submit.disabled = false;
+  fields.inert = false;
   byId('dialog-error').hidden = true;
   fields.replaceChildren(byId(type + '-fields').content.cloneNode(true));
 
@@ -261,15 +415,7 @@ function openDialog(type, entry) {
   }
 
   if (type === 'course') {
-    dialogAction = (latest, data) => {
-      const code = data.get('code').trim().replace(/\s+/g, ' ').toUpperCase();
-      if (!code) return formError('Enter a course code.');
-      if (latest.courses.some(course => course.quarterId === quarterId && course.code === code)) {
-        return formError('That course code already exists in this quarter.');
-      }
-      latest.courses.push({ id: crypto.randomUUID(), quarterId, code, name: data.get('name').trim() });
-      latest.quarterId = quarterId;
-    };
+    dialogAction = setupCoursePicker(quarterId);
   }
 
   if (type === 'time') {
@@ -308,12 +454,19 @@ entryForm.addEventListener('submit', async event => {
   submit.disabled = true;
   const data = new FormData(entryForm);
   const action = dialogAction;
+  const fields = byId('dialog-fields');
+  fields.inert = true;
   try {
     byId('dialog-error').hidden = true;
-    if (await changeState(latest => action(latest, data))) dialog.close();
+    const saved = await changeState(latest => dialog.open && dialogAction === action && action(latest, data));
+    if (!dialog.open || dialogAction !== action) return;
+    if (saved) dialog.close();
     else if ('storageError' in document.body.dataset) formError('Could not save. Check browser storage and try again.');
   } finally {
-    submit.disabled = false;
+    if (dialogAction === action) {
+      fields.inert = false;
+      submit.disabled = false;
+    }
   }
 });
 
