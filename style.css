@@ -190,3 +190,21 @@ dialog::backdrop { background: #21183385; }
   .timer { font-size: 57px; }
   .filter { min-width: 110px; }
 }
+
+.account-panel { margin-top: auto; display: grid; gap: 9px; align-items: start; }
+.account-panel .local-note { margin: 0; }
+.account-panel .local-note span:first-child { flex: 0 0 7px; }
+.account-panel .local-note span:last-child { width: auto; height: auto; background: none; }
+.account-panel [data-sync="offline"] span:first-child,
+.account-panel [data-sync="error"] span:first-child { background: #a66a28; }
+.account-panel .button { justify-self: start; white-space: normal; }
+.account-copy { margin: 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+#account-form label { margin: 12px 0 5px; }
+.account-message:not(:empty) { margin: 12px 0 0; color: var(--purple-dark); font-size: 13px; line-height: 1.5; }
+.account-message[data-error] { color: #84263f; }
+.account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 13px; margin-top: 15px; }
+
+@media (max-width: 760px) {
+  .account-panel { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+  .account-panel .button { min-height: 35px; }
+}

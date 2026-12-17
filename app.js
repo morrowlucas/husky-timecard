@@ -1,4 +1,5 @@
-'use strict';
+import { setupAccount } from './account.mjs';
+import { createCloudSync } from './cloud-sync.mjs';
 
 const STORAGE_KEY = 'husky-timecard-v1';
 const seasons = ['Winter', 'Spring', 'Summer', 'Autumn'];
@@ -21,11 +22,38 @@ function currentQuarter(date = new Date()) {
   return { id: season + '-' + date.getFullYear(), season, year: date.getFullYear() };
 }
 
-function readState() {
+function readGuestState() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (raw !== null) return JSON.parse(raw);
   const quarter = currentQuarter();
   return { quarterId: quarter.id, quarters: [quarter], courses: [], sessions: [], active: null };
+}
+
+function readState() {
+  if (!cloud.user) return readGuestState();
+  const accountState = cloud.read();
+  if (accountState?.quarters.length) {
+    if (accountState.quarters.some(quarter => quarter.id === accountState.quarterId)) return accountState;
+    const preferred = accountState.quarters.find(quarter => quarter.id === currentQuarter().id);
+    const latest = [...accountState.quarters].sort((a, b) => b.year - a.year ||
+      seasons.indexOf(b.season) - seasons.indexOf(a.season))[0];
+    return { ...accountState, quarterId: (preferred || latest).id };
+  }
+  const quarter = currentQuarter();
+  return { quarterId: quarter.id, quarters: [quarter], courses: [], sessions: [], active: null };
+}
+
+function refreshAccountState() {
+  const accountKey = cloud.key;
+  if (accountKey !== displayedAccountKey && dialog.open) dialog.close();
+  displayedAccountKey = accountKey;
+  try {
+    state = readState();
+    render();
+  } catch {
+    reportStorageError();
+  }
+  account.updateAccount();
 }
 
 function reportStorageError() {
@@ -37,7 +65,9 @@ function reportStorageError() {
 
 // Read the latest copy before each write. Where supported, serialize writes from multiple tabs.
 async function changeState(update) {
+  const activeStorageKey = cloud.key || STORAGE_KEY;
   const save = () => {
+    if ((cloud.key || STORAGE_KEY) !== activeStorageKey) return false;
     let latest;
     try {
       latest = readState();
@@ -51,7 +81,8 @@ async function changeState(update) {
       return false;
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(latest));
+      if (cloud.user) cloud.write(latest);
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify(latest));
     } catch {
       reportStorageError();
       return false;
@@ -63,7 +94,7 @@ async function changeState(update) {
     return true;
   };
 
-  return navigator.locks ? navigator.locks.request(STORAGE_KEY, save) : save();
+  return navigator.locks ? navigator.locks.request(activeStorageKey, save) : save();
 }
 
 function element(tag, className, content) {
@@ -426,6 +457,9 @@ function openDialog(type, entry) {
       course => course.code, timerCourse.value);
     dialogAction = (latest, data) => {
       const seconds = (Number(data.get('hours')) * 60 + Number(data.get('minutes'))) * 60;
+      if (!latest.courses.some(course => course.id === data.get('course'))) {
+        return formError('That course is unavailable. Reopen this form to choose a course.');
+      }
       if (seconds <= 0) return formError('Enter at least one minute of study time.');
       latest.sessions.push(makeSession(data.get('course'), data.get('date'), seconds, 'manual'));
       latest.quarterId = quarterId;
@@ -477,20 +511,29 @@ quarterSelect.addEventListener('change', async () => {
 sessionCourse.addEventListener('change', render);
 byId('timer-form').addEventListener('submit', event => {
   event.preventDefault();
-  const displayedStart = state.active?.startedAt;
+  const displayedTimer = timerKey(state.active);
   const courseId = timerCourse.value;
   changeState(latest => {
-    if (latest.active?.startedAt !== displayedStart) return false;
+    if (timerKey(latest.active) !== displayedTimer) return false;
     if (!latest.active) {
-      if (!courseId) return false;
-      latest.active = { courseId, startedAt: Date.now() };
+      if (!latest.courses.some(course => course.id === courseId)) return false;
+      const startedAt = Date.now();
+      latest.active = { id: crypto.randomUUID(), courseId, startedAt, date: dateKey(new Date(startedAt)) };
       return;
     }
-    const { startedAt, courseId: activeCourseId } = latest.active;
-    latest.sessions.push(makeSession(activeCourseId, dateKey(new Date(startedAt)), Math.max(1, elapsed(startedAt)), 'timer'));
+    const { startedAt, courseId: activeCourseId, date } = latest.active;
+    const id = 'timer-' + displayedTimer;
+    if (!latest.sessions.some(session => session.id === id)) {
+      const session = makeSession(activeCourseId, date || dateKey(new Date(startedAt)), Math.max(1, elapsed(startedAt)), 'timer');
+      latest.sessions.push({ ...session, id });
+    }
     latest.active = null;
   });
 });
+
+function timerKey(timer) {
+  return timer ? timer.id || timer.courseId + '-' + timer.startedAt : null;
+}
 
 function updateNavigation() {
   for (const link of document.querySelectorAll('nav a')) {
@@ -498,6 +541,13 @@ function updateNavigation() {
     else link.removeAttribute('aria-current');
   }
 }
+
+let displayedAccountKey = null;
+const cloud = createCloudSync({
+  onChange: refreshAccountState,
+  onStatus: status => account.updateStatus(status)
+});
+const account = setupAccount(cloud, { readGuest: readGuestState });
 
 try {
   state = readState();
@@ -508,15 +558,18 @@ try {
 }
 
 window.addEventListener('storage', event => {
-  if (event.key !== STORAGE_KEY && event.key !== null) return;
-  try {
-    state = readState();
-    render();
-  } catch {
-    reportStorageError();
-  }
+  cloud.storageChanged(event.key);
+  if (!cloud.user && (event.key === STORAGE_KEY || event.key === null)) refreshAccountState();
 });
+const pullIfSignedIn = () => {
+  if (!document.hidden && cloud.user) cloud.sync();
+};
+window.addEventListener('focus', pullIfSignedIn);
+window.addEventListener('online', pullIfSignedIn);
+document.addEventListener('visibilitychange', pullIfSignedIn);
 window.addEventListener('hashchange', updateNavigation);
 updateNavigation();
 render();
 setInterval(drawTimer, 1000);
+setInterval(pullIfSignedIn, 20_000);
+account.start();
